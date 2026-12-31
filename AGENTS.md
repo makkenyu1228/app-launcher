@@ -21,9 +21,9 @@
   - 開発起動: `uvicorn app.main:app --reload`
   - リント: `ruff check .`
   - テスト: `pytest`
-- **起動対象アプリ定義（`apps/`）**: `apps/<app-id>/manifest.json`
+- **起動対象アプリ定義（リポジトリ外の `dev/apps/`）**: `../apps/<app-id>/manifest.json`（環境変数 `APPS_DIR` で変更可）
 
-> ※ `frontend/`・`backend/`・`apps/` が未作成の段階では、存在しないコマンドを実行しようとせず、その旨を報告すること。
+> ※ まだ未実装のファイル・コマンドがある場合は、存在しないコマンドを実行しようとせず、その旨を報告すること。
 
 ## 作業ルール
 
@@ -51,4 +51,4 @@
 
 - `.agents/agents/code-reviewer.md`: 変更差分のレビュー担当（読み取り・指摘専任）
 - `.agents/skills/verify-app/SKILL.md`: ビルド・リント・テスト・実機未検証項目の確認手順
-- `.agents/skills/add-launcher-app/SKILL.md`: `apps/<app-id>/manifest.json` による起動対象アプリ追加手順
+- `.agents/skills/add-launcher-app/SKILL.md`: リポジトリ外 `dev/apps/<app-id>/manifest.json` による起動対象アプリ追加手順

@@ -53,41 +53,38 @@
 - **ランチャー本体の技術スタック（決定）**:
   - **フロントエンド（UI）**: **React + TypeScript + Vite**（`frontend/`、パッケージ管理は `npm`）
   - **バックエンド（API・アプリ起動・ハード制御）**: **Python + FastAPI + Uvicorn**（`backend/`、パッケージ管理は `python -m venv` + `pip`、`uv` も可）
-  - **表示方式（Pi 4 本番想定）**: Chromium キオスク全画面（コントローラー操作は Gamepad API + キーボード併用）
-- **テスト・品質管理（予定）**:
+  - **表示方式（Pi 4 本番想定）**: ゲーム機のように見せるため、本番ではタブ・アドレスバーのないフルスクリーン専用画面（まずは Chromium の `--kiosk` モード、将来は `pywebview` や Tauri で独立ウィンドウ化も可）
+- **テスト・品質管理**:
   - フロントエンド: ESLint / TypeScript (`tsc --noEmit`) / Vitest
   - バックエンド: `ruff` / `pytest`
 
-### ディレクトリ構成案（今後作成）
+> フロントエンドとバックエンドの責務分担・処理フロー図の詳細は [docs/architecture.md](./docs/architecture.md) を参照してください。
+
+### ディレクトリ構成（リポジトリ外に `apps/` を配置）
+
+各アプリは別リポジトリとして管理するため、`app-launcher/` の中ではなく 1つ上の階層（`dev/apps/`）にクローンします。
 
 ```text
-app-launcher/
-├── frontend/          # React + TypeScript + Vite（ランチャー画面）
-├── backend/           # Python + FastAPI（マニフェスト読込・アプリ起動・ddcutil 制御）
-│   └── app/
-│       ├── api/       # REST API エンドポイント
-│       ├── launcher/  # manifest.json 読込・プロセス起動/終了管理
-│       └── hardware/  # モニター制御 IF / 実機(ddcutil) / モック
-├── apps/              # 起動対象アプリのマニフェスト・モックアプリ配置先
-│   └── mock-app/
-│       └── manifest.json
-├── AGENTS.md          # エージェント向け常時ルール
-└── .agents/           # カスタムエージェント・スキル定義
+dev/
+├── app-launcher/      # このリポジトリ
+│   ├── frontend/      # React + TypeScript + Vite（ランチャー画面）
+│   ├── backend/       # Python + FastAPI（マニフェスト読込・アプリ起動・ddcutil 制御）
+│   │   ├── app/
+│   │   │   ├── main.py    # 入口（ルーター登録・起動確認）
+│   │   │   └── apps.py    # manifest.json 読込・アプリ一覧 API
+│   │   └── tests/
+│   ├── docs/          # 設計ドキュメント（architecture.md など）
+│   ├── AGENTS.md      # エージェント向け常時ルール
+│   └── .agents/       # カスタムエージェント・スキル定義
+└── apps/              # 別リポジトリから clone するアプリ置き場（環境変数 APPS_DIR で変更可）
+    └── mock-game/
+        └── manifest.json
 ```
 
 ### アプリ配布・疎結合な管理（決定）
-- 各アプリは独立したフォルダ / リポジトリにして、`manifest.json`（名前・説明・アイコン・起動コマンド等）でランチャーに登録する。
+- 各アプリは独立したリポジトリにして、`dev/apps/<app-id>/manifest.json`（名前・説明・起動コマンド等）でランチャーに登録する。
 - 依存分離が必要なアプリは、各アプリ側（`venv` やビルド済みバイナリ等）で完結させる（初期は Docker 不使用）。
-
-```text
-apps/
-├── mock-game/
-│   ├── manifest.json   # アプリ名、説明、アイコン、起動コマンド等
-│   └── run...          # 実行ファイルやスクリプト
-└── another-app/
-    ├── manifest.json
-    └── run...
-```
+- バックエンドは既定で「`app-launcher` の1つ上の `apps/`」を参照する。別の場所に置きたい場合は環境変数 `APPS_DIR` を指定する。
 
 > （参考）市販のゲーム機・ランチャーで定番の技術: Steam Big Picture は Web/React（CEF）、EmulationStation / RetroArch は C++（SDL2）、Pegasus は Qt/QML、Playnite は C#（WPF）など。載せるゲーム本体は今後 Godot 4 等を別リポジトリで作ってランチャーから起動できる。
 
@@ -115,9 +112,90 @@ flowchart LR
   2. モニターや制御コマンドが変わっても、差し替えるのは「実機アダプター」だけで済む（画面を直さなくていい）。
   3. 制御エラーやタイムアウト時の安全処理を一か所にまとめられる。
 
+詳しい責務分担とシーケンス図は [docs/architecture.md](./docs/architecture.md) を参照してください。
+
+### 画面の表示方式（ブラウザか、別ウィンドウか？）
+開発中は普段のブラウザ（Chrome / Edge 等）で確認しますが、**本番（Raspberry Pi 4）ではアドレスバーやタブのない専用画面**として動かせます。
+
+| 方式 | 特徴 | 向いている時期 |
+| :--- | :--- | :--- |
+| **Chromium キオスクモード（`--kiosk`）** | タブ・URLバーなしの全画面になり、見た目は完全にゲーム機風。追加技術が不要 | **まずはこれ（MVP / Step 3）** |
+| **`pywebview` / Tauri（ネイティブウィンドウ）** | OS 上で独立した1つのアプリウィンドウとして起動できる（配布リリース向き） | **将来のアプリ配布時** |
+
+どちらの場合も、今作っている React の画面コードはそのまま流用できます。
+
 ---
 
-## 5. マイルストーン
+## 5. ローカル起動・テスト方法
+
+### ① ローカルで起動して画面を確認する（Windows PowerShell）
+
+**初回セットアップ（1回だけ）**
+
+```powershell
+# バックエンド（Python 仮想環境の作成と依存インストール）
+cd backend
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+
+# フロントエンド（npm パッケージのインストール）
+cd ..\frontend
+npm install
+```
+
+**普段の起動（ターミナルを2つ開く）**
+
+```powershell
+# ターミナル1: バックエンド（FastAPI）
+cd backend
+.\.venv\Scripts\uvicorn.exe app.main:app --reload
+```
+
+```powershell
+# ターミナル2: フロントエンド（React + Vite）
+cd frontend
+npm run dev
+```
+
+表示された URL（通常 `http://localhost:5173`）を開くとランチャー画面が表示されます。終了するときは各ターミナルで `Ctrl + C` を押します。
+
+> **別フォルダのアプリ一覧を読み込みたい場合**
+> 既定では `dev/apps/` を参照します。変更するときはバックエンド起動前に環境変数 `APPS_DIR` を設定してください（PowerShell 例: `$env:APPS_DIR="D:\my-apps"`）。
+
+> **Raspberry Pi 4（Linux）での起動**
+> 仮想環境のパスだけ `.venv/bin/python`・`.venv/bin/uvicorn` に読み替えて実行します。
+
+### ② 自動テスト・品質チェック（ローカル実行）
+
+変更したあとに、次のコマンドで壊れていないか確認できます。
+
+#### バックエンド（`backend/` で実行）
+
+| コマンド（Windows） | 何を確認するか |
+| :--- | :--- |
+| `.\.venv\Scripts\ruff.exe check .` | コードの書き方ミス・未使用インポート・整形ルールのチェック（リント） |
+| `.\.venv\Scripts\pytest.exe -v` | API の応答や `manifest.json` 読み込みなどの自動テスト |
+
+※ Linux / Raspberry Pi 4 では `.\.venv\Scripts\...` を `.venv/bin/...` に読み替えます。
+
+#### フロントエンド（`frontend/` で実行）
+
+| コマンド | 何を確認するか |
+| :--- | :--- |
+| `npm run lint` | ESLint によるコードの書き方・Hooks ルールのチェック |
+| `npx tsc --noEmit` | TypeScript の型エラーチェック（ファイル出力なし） |
+| `npm test -- --run` | Vitest による画面・表示ロジックの自動テスト（1回実行して終了） |
+| `npm test` | Vitest のウォッチモード（ファイル保存のたびに自動再テスト） |
+| `npm run build` | 型チェック ＋ 本番用ビルドが通るか確認（`dist/` を生成） |
+
+### ③ テストの考え方（自動テストと手動確認の使い分け）
+- **ローカルの自動テスト（`pytest` / `vitest`）**: 実際の `dev/apps/` やモニター（`ddcutil`）がなくても毎回同じ結果になるよう、一時フォルダ（`tmp_path`）やモック（偽の `fetch`）を使って検証します。
+- **ローカルの手動確認**: バックエンド・フロントエンドを両方起動し、ブラウザ上で見た目・エラー表示・プロキシ経由の通信を確認します。
+- **実機確認（Raspberry Pi 4）**: `ddcutil` の入力切替・音量制御、USB コントローラー実機の操作感、自動起動（キオスク表示）は実機で確認します。
+
+---
+
+## 6. マイルストーン
 
 1. **Step 1: アプリ一覧画面の試作**
    - 採用フレームワークを決定する。
@@ -134,7 +212,7 @@ flowchart LR
 
 ---
 
-## 6. 次に決めること（TODO）
+## 7. 次に決めること（TODO）
 
 - [x] ランチャー本体の技術スタック決定（**React + TypeScript + Vite / Python + FastAPI**）
 - [ ] JAPANNEXT モニターの型番メモと、`ddcutil` での入力切替・音量 VCP コード実機確認
@@ -142,4 +220,6 @@ flowchart LR
 - [x] 開発PC（Windows）↔ 実機（Raspberry Pi 4）の転送は GitHub 経由に決定
 - [x] DB なし・マニフェスト方式（初期は Docker 不使用）に決定
 - [x] 決まった内容を [AGENTS.md](./AGENTS.md)・[.agents/agents/code-reviewer.md](./.agents/agents/code-reviewer.md)・[.agents/skills/verify-app/SKILL.md](./.agents/skills/verify-app/SKILL.md) に反映
-- [ ] `frontend/`・`backend/`・`apps/mock-app/` の初期スキャフォールド作成（マイルストーン Step 1）
+- [x] `frontend/`・`backend/` の最小ひな型作成（空のランチャー画面表示・ローカルテスト環境整備）
+- [x] アプリ置き場をリポジトリ外の `dev/apps/` に分離（環境変数 `APPS_DIR` で変更可能）
+- [ ] ブラウザ上での表示確認と、`dev/apps/` に最初のモックアプリを追加（マイルストーン Step 2）

@@ -1,0 +1,16 @@
+# Python
+backend/.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+
+# Node / Frontend
+frontend/node_modules/
+frontend/dist/
+
+# 環境変数・ログ・OS固有ファイル
+.env
+*.log
+.DS_Store
+Thumbs.db
